@@ -1,0 +1,15 @@
+# Dependencias y entornos
+node_modules/
+.env
+.env.local
+.env.*.local
+
+# Copias de seguridad automáticas del servidor local
+data/albums.backup.json
+
+# Logs y archivos temporales
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+desktop.ini

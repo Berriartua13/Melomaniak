@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="description" content="Discoteca: aplicación web para registrar, valorar canciones y analizar tu colección musical por grupos, discografías y países.">
+  <meta name="theme-color" content="#0d1117">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Discoteca">
+  <meta property="og:title" content="Discoteca - Mis Valoraciones de Discos">
+  <meta property="og:description" content="Registra tus álbumes, calcula medias automáticas por canciones y sincroniza tu colección en la nube con Supabase.">
+  <meta property="og:type" content="website">
+  <title>Discoteca - Mis Valoraciones de Discos</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="stylesheet" href="styles.css">
+  <!-- Supabase CDN y configuración -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="supabase_config.js"></script>
+</head>
+<body>
+
+  <!-- CABECERA PRINCIPAL -->
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand-container">
+        <div class="vinyl-logo" title="Discoteca"></div>
+        <div class="brand-title">
+          <h1>Discoteca</h1>
+          <p>Mis Valoraciones de Discos & Estadísticas</p>
+        </div>
+      </div>
+
+      <!-- PESTAÑAS DE NAVEGACIÓN -->
+      <nav class="nav-tabs" aria-label="Navegación principal">
+        <button class="nav-btn active" data-tab="artists" id="navBtnArtists">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>
+          Grupos
+        </button>
+        <button class="nav-btn" data-tab="catalog">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/><path d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"/></svg>
+          Catálogo de Discos
+        </button>
+        <button class="nav-btn" data-tab="form" id="navBtnForm">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          Iniciar Valoración
+        </button>
+        <button class="nav-btn" data-tab="discographies">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+          Discografías Completas
+        </button>
+        <button class="nav-btn" data-tab="stats">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          Estadísticas por País
+        </button>
+      </nav>
+
+      <!-- ACCIONES GLOBALES -->
+      <div class="header-actions">
+        <button class="btn btn-outline btn-sm" onclick="exportToJson()" title="Descargar copia de seguridad en JSON">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          Copia JSON
+        </button>
+        <button class="btn btn-outline btn-sm" onclick="exportToCsv()" title="Exportar catálogo para abrir en Excel">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          Excel (CSV)
+        </button>
+        <button class="btn btn-outline btn-sm" id="btnImportJson" onclick="triggerImportJson()" title="Restaurar o importar copia desde archivo JSON">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          Importar
+        </button>
+        <button class="btn btn-outline btn-sm btn-supabase" id="btnSupabaseSettings" onclick="openSupabaseModal()" title="Sincronización en la nube con Supabase">
+          <span class="supabase-status-dot" id="supabaseStatusDot"></span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+          <span>Supabase</span>
+        </button>
+        <input type="file" id="jsonFileInput" accept=".json,application/json,text/plain" style="display: none;" />
+      </div>
+    </div>
+  </header>
+
+  <!-- CONTENIDO PRINCIPAL -->
+  <main class="app-main">
+
+    <!-- ========================================== -->
+    <!-- PESTAÑA PRINCIPAL: GRUPOS MUSICALES -->
+    <!-- ========================================== -->
+    <section id="tab-artists" class="tab-content active">
+      <div class="section-header">
+        <div>
+          <h2>
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>
+            Grupos
+          </h2>
+          <p>Todos los grupos y artistas valorados. Pincha en cualquiera de ellos para ver el desplegable con sus discos computados.</p>
+        </div>
+        <div style="display: flex; gap: 0.5rem; align-items: center;">
+          <span id="artistsCountText" style="font-weight: 700; color: var(--accent-gold); font-size: 0.95rem;">Cargando grupos...</span>
+          <button class="btn btn-primary btn-sm" onclick="switchTab('form')">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            Añadir Disco
+          </button>
+        </div>
+      </div>
+
+      <!-- BARRA DE BÚSQUEDA Y ORDENACIÓN DE GRUPOS -->
+      <div class="catalog-toolbar">
+        <div class="search-box">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="text" id="artistsSearch" placeholder="Buscar grupo por nombre o disco..." />
+        </div>
+
+        <div class="toolbar-filters">
+          <div class="sort-group">
+            <label for="artistsSort">Ordenar grupos:</label>
+            <select id="artistsSort" class="sort-select">
+              <option value="name-asc">Nombre (A - Z)</option>
+              <option value="name-desc">Nombre (Z - A)</option>
+              <option value="score-desc">Nota media (Mayor a menor)</option>
+              <option value="score-asc">Nota media (Menor a mayor)</option>
+              <option value="albums-desc">Más discos computados</option>
+              <option value="albums-asc">Menos discos computados</option>
+            </select>
+          </div>
+
+          <div class="sort-group">
+            <label for="artistsFilterCountry">País:</label>
+            <select id="artistsFilterCountry" class="sort-select">
+              <option value="all">Todos los países</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- LISTA DESPLEGABLE DE GRUPOS -->
+      <div id="artistsAccordionContainer" class="artists-accordion-container">
+        <!-- Inyectado dinámicamente con JavaScript -->
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- PESTAÑA: CATÁLOGO DE DISCOS (TODOS LOS DISCOS) -->
+    <!-- ========================================== -->
+    <section id="tab-catalog" class="tab-content">
+      <div class="section-header">
+        <div>
+          <h2>
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/><path d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"/></svg>
+            Catálogo de Discos
+          </h2>
+          <p>Explora todos tus álbumes puntuados, ordenados por artista, nota media, año de publicación o fecha de valoración.</p>
+        </div>
+        <div style="display: flex; gap: 0.5rem; align-items: center;">
+          <span id="catalogCountText" style="font-weight: 700; color: var(--accent-gold); font-size: 0.95rem;">Cargando discos...</span>
+          <button class="btn btn-primary btn-sm" onclick="switchTab('form')">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            Iniciar Valoración
+          </button>
+        </div>
+      </div>
+
+      <!-- BARRA DE FILTROS Y ORDENACIÓN -->
+      <div class="catalog-toolbar">
+        <div class="toolbar-row">
+          <!-- Búsqueda en vivo -->
+          <div class="search-input-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="text" id="catalogSearch" class="form-control" placeholder="Buscar por título de disco, grupo o canción..." />
+          </div>
+
+          <!-- Ordenación solicitada: por artista, por nota, por año -->
+          <div class="sort-group">
+            <label for="catalogSort">Ordenar por:</label>
+            <select id="catalogSort" class="sort-select">
+              <option value="artist-asc">🎤 Artista (A - Z)</option>
+              <option value="artist-desc">🎤 Artista (Z - A)</option>
+              <option value="score-desc">⭐ Nota Media (Mayor a Menor)</option>
+              <option value="score-asc">⭐ Nota Media (Menor a Mayor)</option>
+              <option value="year-desc">📅 Año de Publicación (Más reciente)</option>
+              <option value="year-asc">📅 Año de Publicación (Más antiguo)</option>
+              <option value="review-desc">📝 Fecha de Valoración (Más reciente)</option>
+              <option value="review-asc">📝 Fecha de Valoración (Más antigua)</option>
+              <option value="title-asc">💿 Título del Disco (A - Z)</option>
+            </select>
+          </div>
+
+          <!-- Selector de Modo de Vista (Horizontal Compacta vs Cuadrícula) -->
+          <div class="view-mode-toggle" role="group" aria-label="Modo de visualización">
+            <button type="button" id="btnViewCompact" class="btn-view-toggle active" title="Vista compacta horizontal (más discos en pantalla)" onclick="setCatalogViewMode('compact')">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+              <span>Lista Horizontal</span>
+            </button>
+            <button type="button" id="btnViewGrid" class="btn-view-toggle" title="Vista de cuadrícula con carátulas grandes" onclick="setCatalogViewMode('grid')">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+              <span>Cuadrícula</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="toolbar-row" style="margin-top: 0.5rem;">
+          <!-- Filtro por año de publicación -->
+          <div class="sort-group">
+            <label for="catalogFilterYear">Año:</label>
+            <select id="catalogFilterYear" class="sort-select">
+              <option value="all">📅 Todos los años</option>
+            </select>
+          </div>
+
+          <!-- Filtro por país -->
+          <div class="sort-group">
+            <label for="catalogFilterCountry">País:</label>
+            <select id="catalogFilterCountry" class="sort-select">
+              <option value="all">Todos los países</option>
+            </select>
+          </div>
+
+          <!-- Filtro por rango de nota -->
+          <div class="sort-group">
+            <label for="catalogFilterScore">Calificación:</label>
+            <select id="catalogFilterScore" class="sort-select">
+              <option value="all">Todas las notas</option>
+              <option value="green">🟢 Verde (8.00 o más)</option>
+              <option value="blue">🔵 Azul (7.00 a 7.99)</option>
+              <option value="yellow">🟡 Amarillo (6.00 a 6.99)</option>
+              <option value="red">🔴 Rojo (0 a 5.99)</option>
+              <option value="unrated">⚪ Sin valorar (no computan)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- GRILLA DE DISCOS -->
+      <div id="catalogGrid" class="albums-grid">
+        <!-- Renderizado dinámicamente con JavaScript -->
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- PESTAÑA 2: FORMULARIO DE VALORACIÓN -->
+    <!-- ========================================== -->
+    <section id="tab-form" class="tab-content">
+      <div class="section-header">
+        <div>
+          <h2 id="formTitle">Nueva Valoración de Disco</h2>
+          <p>Rellena los datos del disco, puntúa cada canción individualmente y la nota media se calculará automáticamente en tiempo real.</p>
+        </div>
+        <button type="button" id="btnResetForm" class="btn btn-outline btn-sm">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><polyline points="23 20 23 14 17 14"/><path d="M20.49 9A9 9 0 005.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 013.51 15"/></svg>
+          Limpiar Campos
+        </button>
+      </div>
+
+      <form id="albumForm" autocomplete="off">
+        <div class="form-grid-layout">
+          <!-- COLUMNA PRINCIPAL: DATOS Y CANCIONES -->
+          <div>
+            <!-- DATOS BÁSICOS DEL DISCO Y ARTISTA -->
+            <div class="card" style="margin-bottom: 1.5rem;">
+              <h3 style="font-size: 1.15rem; font-weight: 700; margin-bottom: 1.25rem; display: flex; align-items: center; gap: 0.5rem;">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/><path d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"/></svg>
+                Datos del Álbum y del Grupo
+              </h3>
+
+              <div class="form-row">
+                <!-- Nombre del grupo -->
+                <div class="form-group">
+                  <label for="albumArtist">Nombre del Grupo / Artista <span class="required">*</span></label>
+                  <input type="text" id="albumArtist" class="form-control" placeholder="Ej: The Beatles, Queen, Rosalía..." required />
+                </div>
+
+                <!-- Título del disco -->
+                <div class="form-group">
+                  <label for="albumTitle">Título del Disco <span class="required">*</span></label>
+                  <input type="text" id="albumTitle" class="form-control" placeholder="Ej: Abbey Road, Discovery..." required />
+                </div>
+              </div>
+
+              <div class="form-row">
+                <!-- Nacionalidad / País del grupo -->
+                <div class="form-group">
+                  <label for="albumCountry">País / Nacionalidad del Grupo <span class="required">*</span></label>
+                  <select id="albumCountry" class="form-control" required>
+                    <!-- Opciones de países inyectadas dinámicamente -->
+                  </select>
+                </div>
+
+                <!-- Casilla: ¿Discografía completa evaluada? -->
+                <div class="form-group" style="display: flex; align-items: flex-end;">
+                  <label class="checkbox-card" style="width: 100%; margin-bottom: 0;">
+                    <input type="checkbox" id="albumCompleteDiscography" />
+                    <div class="checkbox-label-text">
+                      <strong>¿Discografía completa valorada?</strong>
+                      <small>He valorado todos los discos de este grupo</small>
+                    </div>
+                  </label>
+                </div>
+              </div>
+
+              <div class="form-row">
+                <!-- Fecha de publicación -->
+                <div class="form-group">
+                  <label for="albumReleaseDate">Fecha de Publicación <span class="required">*</span></label>
+                  <input type="date" id="albumReleaseDate" class="form-control" required />
+                </div>
+
+                <!-- Fecha de valoración -->
+                <div class="form-group">
+                  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; flex-wrap: wrap; gap: 0.35rem;">
+                    <label for="albumReviewDate" style="margin-bottom: 0;">Fecha de Valoración</label>
+                    <button type="button" id="btnToggleNoReviewDate" class="btn btn-outline btn-sm" style="font-size: 0.78rem; padding: 0.2rem 0.65rem;">
+                      Sin fecha de valoración
+                    </button>
+                  </div>
+                  <input type="date" id="albumReviewDate" class="form-control" />
+                  <small id="noReviewDateNotice" style="display: none; color: var(--accent-gold); font-size: 0.78rem; margin-top: 4px;">
+                    ℹ️ Marcado: este disco se guardará sin fecha de valoración
+                  </small>
+                </div>
+              </div>
+            </div>
+
+            <!-- SECCIÓN: CANCIONES Y NOTAS (TRACKLIST DINÁMICO) -->
+            <div class="card">
+              <div class="tracks-header">
+                <div>
+                  <h3>
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+                    Canciones y Notas
+                  </h3>
+                  <small style="color: var(--text-secondary);">Escribe el título y la nota (0 a 10). Usa el botón [X] para intros/tracks que no puntúan en la media.</small>
+                </div>
+                <div class="tracks-actions-top">
+                  <button type="button" id="btnPasteTracks" class="btn btn-secondary btn-sm" title="Pegar varias canciones copiadas de una lista">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+                    Pegar Tracklist
+                  </button>
+                  <button type="button" id="btnPasteRatings" class="btn btn-secondary btn-sm" title="Pegar notas calculadas en otra aplicación">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                    Pegar Notas
+                  </button>
+                  <button type="button" id="btnAddTrack" class="btn btn-primary btn-sm">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    Añadir Canción
+                  </button>
+                </div>
+              </div>
+
+              <!-- TABLA DINÁMICA DE PISTAS -->
+              <div class="tracks-table-container">
+                <table class="tracks-table">
+                  <thead>
+                    <tr>
+                      <th style="width: 44px; text-align: center;">#</th>
+                      <th>Título de la Canción</th>
+                      <th style="width: 155px; text-align: center;">Nota (0-10 o [X] Intro)</th>
+                      <th style="width: 44px; text-align: center;"></th>
+                    </tr>
+                  </thead>
+                  <tbody id="tracksTableBody">
+                    <!-- Filas inyectadas con JavaScript -->
+                  </tbody>
+                </table>
+              </div>
+
+              <!-- RESUMEN DINÁMICO DE LA MEDIA -->
+              <div class="score-summary-box">
+                <div class="score-summary-info">
+                  <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.35rem;">
+                    <h4 style="margin: 0;">Nota Media del Disco</h4>
+                    <button type="button" id="btnToggleUnratedAlbum" class="btn btn-outline btn-sm" title="Guardar este disco con todas sus canciones pero sin valorarlo (no computa en las medias de la discografía)">
+                      ⚪ Marcar Disco Sin Valorar
+                    </button>
+                  </div>
+                  <p id="formTrackCountText">0 de 0 canciones puntuadas</p>
+                  <small style="color: var(--text-secondary); display: block; margin-top: 4px;">
+                    La media se actualiza al instante conforme vas poniendo la nota a cada canción.
+                  </small>
+                </div>
+
+                <div class="score-summary-badge-wrap">
+                  <div id="formScoreBadge" class="score-badge-huge gold">
+                    -
+                  </div>
+                  <span id="formScoreStatusTag" class="score-status-tag incomplete">Sin canciones</span>
+                </div>
+              </div>
+
+              <!-- BOTÓN FINAL DE GUARDAR -->
+              <div style="display: flex; justify-content: flex-end; gap: 0.75rem;">
+                <button type="submit" id="btnSubmitAlbum" class="btn btn-primary btn-lg" style="width: 100%;">
+                  Guardar Disco y Calcular Media
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- COLUMNA LATERAL: PORTADA Y ACCIONES -->
+          <div>
+            <div class="card" style="position: sticky; top: 90px;">
+              <h3 style="font-size: 1.1rem; font-weight: 700; margin-bottom: 1rem; display: flex; align-items: center; gap: 0.5rem;">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                Portada del Álbum
+              </h3>
+
+              <div id="coverPreviewContainer" class="cover-preview-wrapper">
+                <div class="cover-placeholder">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                    <circle cx="12" cy="12" r="10"/>
+                    <circle cx="12" cy="12" r="3"/>
+                  </svg>
+                  <span>Vista previa de carátula</span>
+                </div>
+              </div>
+
+              <div class="cover-inputs">
+                <div class="form-group" style="margin-bottom: 0.75rem;">
+                  <label for="albumCoverUrl">Enlace de Imagen (URL)</label>
+                  <input type="url" id="albumCoverUrl" class="form-control" placeholder="https://ejemplo.com/portada.jpg" />
+                </div>
+
+                <div class="form-group" style="margin-bottom: 0.75rem;">
+                  <label for="albumCoverFile">O subir imagen desde tu equipo</label>
+                  <input type="file" id="albumCoverFile" class="form-control" accept="image/*" />
+                </div>
+
+                <button type="button" id="btnGenerateCover" class="btn btn-outline btn-sm" style="width: 100%; justify-content: center;">
+                  🎨 Generar carátula con estilo vinilo
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </form>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- PESTAÑA 3: ARTISTAS CON DISCOGRAFÍA COMPLETA -->
+    <!-- ========================================== -->
+    <section id="tab-discographies" class="tab-content">
+      <div class="section-header">
+        <div>
+          <h2>
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            Discografías Completas
+          </h2>
+          <p>Lista de artistas de los cuales has votado todos sus discos, con su nacionalidad y ordenados por la nota media global de toda su discografía.</p>
+        </div>
+        <div>
+          <span id="discographiesCountText" style="font-weight: 700; color: var(--accent-gold); font-size: 0.95rem;"></span>
+        </div>
+      </div>
+
+      <div id="discographiesContainer">
+        <!-- Renderizado dinámicamente con JavaScript -->
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- PESTAÑA 4: ESTADÍSTICAS POR PAÍS -->
+    <!-- ========================================== -->
+    <section id="tab-stats" class="tab-content">
+      <div class="section-header">
+        <div>
+          <h2>
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+            Estadísticas por País
+          </h2>
+          <p>Cantidad de artistas puntuados por país, cantidad de discos evaluados y nota media por nacionalidad.</p>
+        </div>
+      </div>
+
+      <div id="statsContainer">
+        <!-- Renderizado dinámicamente con JavaScript -->
+      </div>
+    </section>
+
+  </main>
+
+  <!-- MODAL: DETALLE COMPLETO DEL DISCO -->
+  <div id="albumDetailModal" class="modal-overlay" role="dialog" aria-modal="true">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>Detalle del Álbum y Canciones</h3>
+        <button class="modal-close" aria-label="Cerrar">&times;</button>
+      </div>
+      <div id="albumDetailBody" class="modal-body">
+        <!-- Inyectado con JavaScript -->
+      </div>
+      <div class="modal-footer">
+        <button id="btnModalDelete" class="btn btn-danger btn-sm">Eliminar Disco</button>
+        <button id="btnModalEdit" class="btn btn-primary btn-sm">Editar Disco</button>
+        <button class="btn btn-secondary btn-sm modal-cancel">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: PEGAR LISTA DE CANCIONES (TRACKLIST) -->
+  <div id="pasteTracksModal" class="modal-overlay" role="dialog" aria-modal="true">
+    <div class="modal-content" style="max-width: 520px;">
+      <div class="modal-header">
+        <h3>Pegar Lista de Canciones</h3>
+        <button class="modal-close" aria-label="Cerrar" onclick="closePasteTracksModal()">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size: 0.88rem; color: var(--text-secondary); margin-bottom: 0.75rem;">
+          Pega una lista de canciones (una por línea). Se limpiarán automáticamente números como "1. ", "02 - ", etc.
+        </p>
+        <textarea id="pasteTracksTextarea" class="form-control" rows="8" placeholder="1. Canción uno&#10;2. Canción dos&#10;3. Canción tres..."></textarea>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary btn-sm modal-cancel" onclick="closePasteTracksModal()">Cancelar</button>
+        <button type="button" id="btnConfirmPasteTracks" class="btn btn-primary btn-sm">Importar Canciones</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: PEGAR NOTAS COMPUTADAS -->
+  <div id="pasteRatingsModal" class="modal-overlay" role="dialog" aria-modal="true">
+    <div class="modal-content" style="max-width: 520px;">
+      <div class="modal-header">
+        <h3>Pegar Notas de Canciones</h3>
+        <button class="modal-close" aria-label="Cerrar" onclick="closePasteRatingsModal()">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size: 0.88rem; color: var(--text-secondary); margin-bottom: 0.75rem;">
+          Pega aquí las notas de las canciones (una nota por línea para cada canción). Las que lleven <strong>X</strong> se marcarán como Intro / no computable.
+        </p>
+        <div style="background: rgba(245, 158, 11, 0.1); border-left: 3px solid var(--accent-gold); padding: 0.5rem 0.75rem; border-radius: 4px; margin-bottom: 0.85rem; font-size: 0.82rem; color: var(--text-main);">
+          💡 <strong>Una nota por línea en orden:</strong><br />
+          8.5<br />
+          7<br />
+          X<br />
+          9<br />
+          6.5
+        </div>
+        <textarea id="pasteRatingsTextarea" class="form-control" rows="8" placeholder="8.5&#10;7&#10;X&#10;9&#10;6.5..."></textarea>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary btn-sm modal-cancel" onclick="closePasteRatingsModal()">Cancelar</button>
+        <button type="button" id="btnConfirmPasteRatings" class="btn btn-primary btn-sm">Aplicar Notas</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CAMBIAR / SUBIR IMAGEN DEL GRUPO -->
+  <div id="artistImageModal" class="modal-overlay" role="dialog" aria-modal="true">
+    <div class="modal-content" style="max-width: 480px;">
+      <div class="modal-header">
+        <h3 id="artistImageModalTitle">Foto del Grupo</h3>
+        <button class="modal-close" aria-label="Cerrar" onclick="closeArtistImageModal()">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div style="display: flex; flex-direction: column; align-items: center; gap: 0.85rem; margin-bottom: 1.25rem;">
+          <div id="artistImageModalPreviewWrap" class="group-image-wrap" style="width: 100px; height: 100px; min-width: 100px; border-radius: var(--radius-md); border: 2px solid var(--accent-gold); box-shadow: 0 4px 14px rgba(0,0,0,0.5);">
+            <img id="artistImageModalPreview" src="" alt="Vista previa de grupo" style="width: 100%; height: 100%; object-fit: cover;" onerror="handleArtistImageError(this)" />
+          </div>
+          <p style="font-size: 0.84rem; color: var(--text-secondary); margin: 0; text-align: center;">
+            Puedes poner una foto pegando un enlace web (URL) o subiendo una imagen desde tu ordenador.
+          </p>
+        </div>
+
+        <div class="form-group" style="margin-bottom: 0.85rem;">
+          <label for="artistImageUrlInput">Enlace web de la imagen (URL):</label>
+          <input type="url" id="artistImageUrlInput" class="form-control" placeholder="https://ejemplo.com/foto-del-grupo.jpg" />
+        </div>
+
+        <div class="form-group" style="margin-bottom: 1rem;">
+          <label for="artistImageFileInput">O subir archivo de imagen desde tu equipo:</label>
+          <input type="file" id="artistImageFileInput" class="form-control" accept="image/*" />
+        </div>
+      </div>
+      <div class="modal-footer" style="display: flex; justify-content: space-between; align-items: center;">
+        <button type="button" id="btnRemoveArtistImg" class="btn btn-outline btn-sm" onclick="removeArtistImage()" style="color: var(--accent-rose); border-color: rgba(244, 63, 94, 0.4);">
+          🗑️ Quitar Foto
+        </button>
+        <div style="display: flex; gap: 0.5rem;">
+          <button type="button" class="btn btn-secondary btn-sm modal-cancel" onclick="closeArtistImageModal()">Cancelar</button>
+          <button type="button" class="btn btn-primary btn-sm" onclick="saveArtistImageFromModal()">Guardar Foto</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: SINCRONIZACIÓN CON SUPABASE -->
+  <div id="supabaseModal" class="modal-overlay" role="dialog" aria-modal="true">
+    <div class="modal-content" style="max-width: 540px;">
+      <div class="modal-header">
+        <div style="display: flex; align-items: center; gap: 0.6rem;">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--accent-emerald)" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+          <h3 style="margin: 0;">Sincronización con Supabase</h3>
+        </div>
+        <button class="modal-close" aria-label="Cerrar" onclick="closeSupabaseModal()">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size: 0.88rem; color: var(--text-secondary); margin-bottom: 1rem;">
+          Conecta tu base de datos en la nube de <strong>Supabase</strong> para guardar tus discos y actualizarlos automáticamente en todos tus dispositivos.
+        </p>
+
+        <!-- Estado actual de la conexión -->
+        <div id="supabaseStatusBanner" class="supabase-status-banner disconnected">
+          <span class="supabase-status-dot large" id="supabaseBannerDot"></span>
+          <span id="supabaseStatusText">No conectado a Supabase</span>
+        </div>
+
+        <div class="form-group" style="margin-bottom: 0.85rem;">
+          <label for="supabaseUrlInput">Project URL (sin <code>/rest/v1/</code>, o la limpiamos automáticamente):</label>
+          <input type="url" id="supabaseUrlInput" class="form-control" placeholder="https://ipwghcxkawcacvwnnfgu.supabase.co" />
+        </div>
+
+        <div class="form-group" style="margin-bottom: 1rem;">
+          <label for="supabaseKeyInput">API Key (Publishable o Anon / Public Key):</label>
+          <input type="text" id="supabaseKeyInput" class="form-control" placeholder="sb_publishable_... o eyJhbGciOiJIUzI1NiIs..." />
+        </div>
+
+        <div style="background: rgba(255, 255, 255, 0.03); border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 0.75rem 1rem; margin-bottom: 1rem; font-size: 0.82rem; color: var(--text-muted); line-height: 1.5;">
+          💡 <strong>Pasos rápidos:</strong><br />
+          1. En Supabase: ejecuta el archivo <code>supabase_schema.sql</code> en el <strong>SQL Editor</strong>.<br />
+          2. En Supabase: la URL es la de <strong>Data API</strong> sin <code>/rest/v1/</code> (ej: <code>https://tu-id.supabase.co</code>).<br />
+          3. La clave la encontrarás en <strong>Project Settings → API Keys</strong> (o en el botón superior <strong>Connect → App Frameworks</strong>).
+        </div>
+
+        <!-- Acciones de sincronización masiva -->
+        <div style="display: flex; gap: 0.6rem; flex-wrap: wrap; margin-bottom: 0.5rem;">
+          <button type="button" id="btnUploadAllToSupabase" class="btn btn-outline btn-sm" onclick="uploadAllAlbumsToSupabase()" style="flex: 1; justify-content: center;">
+            ☁️ Subir toda la colección a Supabase
+          </button>
+          <button type="button" id="btnDownloadAllFromSupabase" class="btn btn-outline btn-sm" onclick="downloadAllAlbumsFromSupabase()" style="flex: 1; justify-content: center;">
+            ⬇️ Descargar todo desde Supabase
+          </button>
+        </div>
+      </div>
+      <div class="modal-footer" style="display: flex; justify-content: space-between; align-items: center;">
+        <button type="button" class="btn btn-outline btn-sm" onclick="disconnectSupabase()" id="btnDisconnectSupabase" style="color: var(--accent-rose); border-color: rgba(244, 63, 94, 0.4);">
+          Desconectar
+        </button>
+        <div style="display: flex; gap: 0.5rem;">
+          <button type="button" class="btn btn-secondary btn-sm modal-cancel" onclick="closeSupabaseModal()">Cerrar</button>
+          <button type="button" class="btn btn-primary btn-sm" onclick="saveSupabaseConfigFromModal()">Guardar y Conectar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PIE DE PÁGINA -->
+  <footer class="app-footer">
+    <p>Discoteca &copy; Aplicación de Valoraciones Musicales · Guarda tus discos, calcula medias automáticas y analiza tus estadísticas por país.</p>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

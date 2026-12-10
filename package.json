@@ -1,0 +1,12 @@
+{
+  "name": "discoteca-valoraciones",
+  "version": "1.0.0",
+  "description": "Aplicación web responsiva para registrar, valorar y analizar colecciones de discos musicales con sincronización en Supabase.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

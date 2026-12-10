@@ -1,0 +1,18 @@
+{
+  "name": "Discoteca - Valoraciones de Discos",
+  "short_name": "Discoteca",
+  "description": "Aplicación web para registrar, valorar y analizar tu colección musical con sincronización en la nube.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0d1117",
+  "theme_color": "#0d1117",
+  "lang": "es",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
