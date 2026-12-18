@@ -369,14 +369,15 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Inicializar canciones mínimas para el formulario
   initDefaultTrackRows(4);
 
-  // Inicializar Supabase (si requiere Auth y no hay sesión, se detiene aquí hasta que inicie sesión)
+  // Inicializar Supabase (si requiere Auth o detecta tabla protegida, se detiene hasta iniciar sesión)
   const ready = await initSupabase();
 
-  if (requireAuth && !state.authSession) {
+  const authCfgAfterInit = getAuthConfig();
+  if (authCfgAfterInit.requireAuth && !state.authSession) {
     return;
   }
 
-  if (requireAuth && state.authSession) {
+  if (authCfgAfterInit.requireAuth && state.authSession) {
     hideAuthLockScreen();
   }
 
@@ -572,9 +573,26 @@ async function initSupabase() {
     const { data, error } = await state.supabase.from('albums').select('id').limit(1);
 
     if (error) {
+      const errMsg = String(error.message || '');
+      const isPermDenied = error.code === '42501' || /permission denied/i.test(errMsg);
+
+      if (isPermDenied) {
+        const { data: sessCheck } = await state.supabase.auth.getSession();
+        if (!sessCheck || !sessCheck.session) {
+          // La tabla ya está protegida en Supabase con supabase_security_lock.sql:
+          // activar el modo protegido automáticamente y mostrar pantalla de contraseña.
+          localStorage.setItem('discoteca_require_auth', 'true');
+          state.authSession = null;
+          state.supabaseConnected = false;
+          updateSupabaseUI('disconnected', 'Base de datos protegida — inicia sesión con tu contraseña');
+          showAuthLockScreen('');
+          return false;
+        }
+      }
+
       console.warn('Error al verificar conexión con Supabase:', error);
       state.supabaseConnected = false;
-      updateSupabaseUI('error', `Error: ${error.message}`);
+      updateSupabaseUI('error', `Error: ${errMsg}`);
       return false;
     }
 
