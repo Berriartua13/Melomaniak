@@ -21,6 +21,55 @@
   <script src="supabase_config.js"></script>
 </head>
 <body>
+  <script>
+    (function () {
+      try {
+        var cfg = window.SUPABASE_CONFIG || {};
+        if (cfg.requireAuth === true || localStorage.getItem('discoteca_require_auth') === 'true') {
+          document.body.classList.add('app-locked');
+        }
+      } catch (_) {}
+    })();
+  </script>
+
+  <!-- PANTALLA DE BLOQUEO CON CONTRASEÑA (SUPABASE AUTH) -->
+  <div id="authLockOverlay" class="auth-lock-overlay" role="dialog" aria-modal="true" aria-labelledby="authLockTitle">
+    <div class="auth-lock-card">
+      <div class="auth-lock-brand">
+        <div class="vinyl-logo" style="width: 56px; height: 56px;"></div>
+        <h2 id="authLockTitle">Discoteca · Acceso Privado</h2>
+        <p>Introduce tu contraseña para abrir y editar tu colección musical.</p>
+      </div>
+
+      <form id="authLoginForm" class="auth-lock-form">
+        <div id="authSavedEmailNotice" class="auth-saved-email" style="display: none;">
+          <span>Cuenta: <strong id="authSavedEmailText"></strong></span>
+          <button type="button" id="btnSwitchAuthEmail" class="auth-link-btn">Cambiar</button>
+        </div>
+
+        <div id="authEmailGroup" class="form-group" style="margin-bottom: 0.9rem;">
+          <label for="authEmailInput">Correo electrónico</label>
+          <input type="email" id="authEmailInput" class="form-control" placeholder="tu@correo.com" autocomplete="username" />
+        </div>
+
+        <div class="form-group" style="margin-bottom: 1rem;">
+          <label for="authPasswordInput">Contraseña</label>
+          <div class="auth-password-wrap">
+            <input type="password" id="authPasswordInput" class="form-control" placeholder="••••••••" autocomplete="current-password" required />
+            <button type="button" id="btnToggleAuthPassword" class="auth-eye-btn" title="Mostrar u ocultar contraseña" aria-label="Mostrar u ocultar contraseña">
+              👁️
+            </button>
+          </div>
+        </div>
+
+        <div id="authErrorMsg" class="auth-error-msg" style="display: none;"></div>
+
+        <button type="submit" id="btnAuthLoginSubmit" class="btn btn-primary" style="width: 100%; justify-content: center; padding: 0.75rem;">
+          🔓 Entrar a Discoteca
+        </button>
+      </form>
+    </div>
+  </div>
 
   <!-- CABECERA PRINCIPAL -->
   <header class="app-header">
@@ -75,6 +124,9 @@
           <span class="supabase-status-dot" id="supabaseStatusDot"></span>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
           <span>Supabase</span>
+        </button>
+        <button class="btn btn-outline btn-sm" id="btnLockApp" onclick="lockAppAndSignOut()" style="display: none;" title="Cerrar sesión y bloquear el acceso con contraseña">
+          🔒 Bloquear
         </button>
         <input type="file" id="jsonFileInput" accept=".json,application/json,text/plain" style="display: none;" />
       </div>
@@ -614,11 +666,23 @@
           <input type="text" id="supabaseKeyInput" class="form-control" placeholder="sb_publishable_... o eyJhbGciOiJIUzI1NiIs..." />
         </div>
 
+        <!-- Protección con contraseña (Supabase Auth) -->
+        <div class="supabase-auth-box">
+          <label class="supabase-auth-toggle">
+            <input type="checkbox" id="supabaseRequireAuthCheckbox" />
+            <span>🔒 Proteger acceso con contraseña (Supabase Auth)</span>
+          </label>
+          <div id="supabaseAuthEmailWrap" class="form-group" style="margin-top: 0.65rem; margin-bottom: 0; display: none;">
+            <label for="supabaseAuthEmailInput" style="font-size: 0.82rem;">Email de tu usuario en Supabase (opcional, para pedir solo contraseña):</label>
+            <input type="email" id="supabaseAuthEmailInput" class="form-control" placeholder="tu@correo.com" />
+          </div>
+        </div>
+
         <div style="background: rgba(255, 255, 255, 0.03); border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 0.75rem 1rem; margin-bottom: 1rem; font-size: 0.82rem; color: var(--text-muted); line-height: 1.5;">
           💡 <strong>Pasos rápidos:</strong><br />
-          1. En Supabase: ejecuta el archivo <code>supabase_schema.sql</code> en el <strong>SQL Editor</strong>.<br />
-          2. En Supabase: la URL es la de <strong>Data API</strong> sin <code>/rest/v1/</code> (ej: <code>https://tu-id.supabase.co</code>).<br />
-          3. La clave la encontrarás en <strong>Project Settings → API Keys</strong> (o en el botón superior <strong>Connect → App Frameworks</strong>).
+          1. En Supabase: ejecuta <code>supabase_schema.sql</code> en el <strong>SQL Editor</strong>.<br />
+          2. La URL es la de <strong>Data API</strong> sin <code>/rest/v1/</code> y la clave está en <strong>Project Settings → API Keys</strong>.<br />
+          3. Si activas contraseña: crea tu usuario único en <strong>Authentication → Users</strong> y ejecuta <code>supabase_security_lock.sql</code>.
         </div>
 
         <!-- Acciones de sincronización masiva -->

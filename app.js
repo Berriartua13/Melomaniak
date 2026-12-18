@@ -73,12 +73,275 @@ const state = {
   artistsFilterCountry: 'all',
   openArtistGroups: new Set(),
   supabase: null,
-  supabaseConnected: false
+  supabaseConnected: false,
+  supabaseChannel: null,
+  suppressRealtimeUntil: 0,
+  isSyncingFromSupabase: false,
+  recentLocalWriteIds: new Map(),
+  groupsBySafeKey: {}
 };
 
+function markRecentLocalWrite(ids, durationMs = 15000) {
+  const now = Date.now();
+  const expiry = now + durationMs;
+  state.suppressRealtimeUntil = Math.max(state.suppressRealtimeUntil, now + 6000);
+  if (Array.isArray(ids)) {
+    ids.forEach(id => {
+      if (id) state.recentLocalWriteIds.set(String(id), expiry);
+    });
+  }
+  // Limpieza periódica de entradas expiradas
+  if (state.recentLocalWriteIds.size > 300) {
+    for (const [k, exp] of state.recentLocalWriteIds.entries()) {
+      if (exp < now) state.recentLocalWriteIds.delete(k);
+    }
+  }
+}
+
+function isRecentLocalWrite(id) {
+  if (!id) return false;
+  const key = String(id);
+  const exp = state.recentLocalWriteIds.get(key);
+  if (!exp) return false;
+  if (Date.now() > exp) {
+    state.recentLocalWriteIds.delete(key);
+    return false;
+  }
+  return true;
+}
+
+function compressImageFile(file, maxDim = 600, quality = 0.82) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Error al leer la imagen'));
+    reader.onload = (event) => {
+      const originalDataUrl = event.target.result;
+      if (!file.type.startsWith('image/') || file.type === 'image/svg+xml' || originalDataUrl.length < 110000) {
+        resolve(originalDataUrl);
+        return;
+      }
+      const img = new Image();
+      img.onerror = () => resolve(originalDataUrl);
+      img.onload = () => {
+        let width = img.naturalWidth || img.width;
+        let height = img.naturalHeight || img.height;
+        if (!width || !height) {
+          resolve(originalDataUrl);
+          return;
+        }
+        if (width > maxDim || height > maxDim) {
+          if (width >= height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(originalDataUrl);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        try {
+          const compressed = canvas.toDataURL('image/jpeg', quality);
+          resolve(compressed.length < originalDataUrl.length ? compressed : originalDataUrl);
+        } catch (_) {
+          resolve(originalDataUrl);
+        }
+      };
+      img.src = originalDataUrl;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 // ========================================================
-// INICIALIZACIÓN
+// INICIALIZACIÓN Y SEGURIDAD (AUTH)
 // ========================================================
+function getAuthConfig() {
+  const cfg = window.SUPABASE_CONFIG || {};
+  const requireAuth = cfg.requireAuth === true || localStorage.getItem('discoteca_require_auth') === 'true';
+  const authEmail = (cfg.authEmail || localStorage.getItem('discoteca_auth_email') || '').trim();
+  return { requireAuth, authEmail };
+}
+
+function showAuthLockScreen(errorMsg = '') {
+  document.body.classList.add('app-locked');
+  const overlay = document.getElementById('authLockOverlay');
+  const emailGroup = document.getElementById('authEmailGroup');
+  const emailInput = document.getElementById('authEmailInput');
+  const savedNotice = document.getElementById('authSavedEmailNotice');
+  const savedText = document.getElementById('authSavedEmailText');
+  const passInput = document.getElementById('authPasswordInput');
+  const errBox = document.getElementById('authErrorMsg');
+
+  const { authEmail } = getAuthConfig();
+
+  if (authEmail) {
+    if (emailInput) emailInput.value = authEmail;
+    if (emailGroup) emailGroup.style.display = 'none';
+    if (savedText) savedText.textContent = authEmail;
+    if (savedNotice) savedNotice.style.display = 'flex';
+  } else {
+    if (emailGroup) emailGroup.style.display = 'block';
+    if (savedNotice) savedNotice.style.display = 'none';
+  }
+
+  if (errBox) {
+    if (errorMsg) {
+      errBox.textContent = errorMsg;
+      errBox.style.display = 'block';
+    } else {
+      errBox.style.display = 'none';
+      errBox.textContent = '';
+    }
+  }
+
+  if (overlay) overlay.classList.add('active');
+  setTimeout(() => {
+    if (authEmail && passInput) passInput.focus();
+    else if (emailInput) emailInput.focus();
+  }, 50);
+}
+
+function hideAuthLockScreen() {
+  document.body.classList.remove('app-locked');
+  const overlay = document.getElementById('authLockOverlay');
+  if (overlay) overlay.classList.remove('active');
+  const passInput = document.getElementById('authPasswordInput');
+  if (passInput) passInput.value = '';
+  const btnLock = document.getElementById('btnLockApp');
+  const { requireAuth } = getAuthConfig();
+  if (btnLock) btnLock.style.display = requireAuth ? 'inline-flex' : 'none';
+}
+
+function setupAuthEvents() {
+  const form = document.getElementById('authLoginForm');
+  const btnSwitchEmail = document.getElementById('btnSwitchAuthEmail');
+  const btnTogglePass = document.getElementById('btnToggleAuthPassword');
+  const passInput = document.getElementById('authPasswordInput');
+
+  if (btnSwitchEmail) {
+    btnSwitchEmail.addEventListener('click', () => {
+      const emailGroup = document.getElementById('authEmailGroup');
+      const savedNotice = document.getElementById('authSavedEmailNotice');
+      const emailInput = document.getElementById('authEmailInput');
+      if (emailGroup) emailGroup.style.display = 'block';
+      if (savedNotice) savedNotice.style.display = 'none';
+      if (emailInput) emailInput.focus();
+    });
+  }
+
+  if (btnTogglePass && passInput) {
+    btnTogglePass.addEventListener('click', () => {
+      const isPass = passInput.type === 'password';
+      passInput.type = isPass ? 'text' : 'password';
+      btnTogglePass.textContent = isPass ? '🙈' : '👁️';
+    });
+  }
+
+  if (form) {
+    form.addEventListener('submit', handleAuthLoginSubmit);
+  }
+}
+
+async function handleAuthLoginSubmit(e) {
+  e.preventDefault();
+  const emailInput = document.getElementById('authEmailInput');
+  const passInput = document.getElementById('authPasswordInput');
+  const errBox = document.getElementById('authErrorMsg');
+  const submitBtn = document.getElementById('btnAuthLoginSubmit');
+
+  const { authEmail } = getAuthConfig();
+  const email = (emailInput ? emailInput.value.trim() : '') || authEmail;
+  const password = passInput ? passInput.value : '';
+
+  if (!email) {
+    if (errBox) {
+      errBox.textContent = 'Introduce tu correo electrónico.';
+      errBox.style.display = 'block';
+    }
+    return;
+  }
+  if (!password) {
+    if (errBox) {
+      errBox.textContent = 'Introduce tu contraseña.';
+      errBox.style.display = 'block';
+    }
+    return;
+  }
+
+  if (!state.supabase) {
+    const { url, anonKey } = getSupabaseCredentials();
+    if (!url || !anonKey || typeof window.supabase === 'undefined') {
+      if (errBox) {
+        errBox.textContent = 'No hay conexión configurada con Supabase en este navegador.';
+        errBox.style.display = 'block';
+      }
+      return;
+    }
+    state.supabase = window.supabase.createClient(url.replace(/\/+$/, ''), anonKey);
+  }
+
+  if (errBox) errBox.style.display = 'none';
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Verificando...';
+  }
+
+  try {
+    const { data, error } = await state.supabase.auth.signInWithPassword({ email, password });
+    if (error || !data || !data.session) {
+      if (errBox) {
+        errBox.textContent = 'Contraseña o correo incorrectos.';
+        errBox.style.display = 'block';
+      }
+      return;
+    }
+
+    localStorage.setItem('discoteca_auth_email', email);
+    state.authSession = data.session;
+    hideAuthLockScreen();
+
+    await initSupabase();
+    await loadAlbumsData();
+    renderAllViews();
+    showToast('¡Sesión iniciada correctamente!', 'success');
+  } catch (err) {
+    if (errBox) {
+      errBox.textContent = 'Error de conexión al verificar la contraseña.';
+      errBox.style.display = 'block';
+    }
+  } finally {
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = '🔓 Entrar a Discoteca';
+    }
+  }
+}
+
+async function lockAppAndSignOut() {
+  if (state.supabase) {
+    try {
+      await state.supabase.auth.signOut();
+    } catch (_) {}
+  }
+  state.authSession = null;
+  state.supabaseConnected = false;
+  if (state.supabaseChannel && state.supabase) {
+    try {
+      await state.supabase.removeChannel(state.supabaseChannel);
+    } catch (_) {}
+    state.supabaseChannel = null;
+  }
+  showAuthLockScreen('');
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
   setupNavigation();
   setupCountrySelect();
@@ -86,10 +349,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupArtistsEvents();
   setupCatalogEvents();
   setupModalEvents();
+  setupAuthEvents();
   setDefaultDates();
 
-  // Inicializar Supabase si está configurado
-  await initSupabase();
+  const { requireAuth } = getAuthConfig();
+  if (requireAuth) {
+    showAuthLockScreen('');
+  }
 
   // Configurar input de importación JSON
   const jsonFileInput = document.getElementById('jsonFileInput');
@@ -102,6 +368,17 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // Inicializar canciones mínimas para el formulario
   initDefaultTrackRows(4);
+
+  // Inicializar Supabase (si requiere Auth y no hay sesión, se detiene aquí hasta que inicie sesión)
+  const ready = await initSupabase();
+
+  if (requireAuth && !state.authSession) {
+    return;
+  }
+
+  if (requireAuth && state.authSession) {
+    hideAuthLockScreen();
+  }
 
   // Cargar datos
   await loadAlbumsData();
@@ -271,7 +548,25 @@ async function initSupabase() {
 
   try {
     const cleanUrl = url.replace(/\/+$/, '');
-    state.supabase = window.supabase.createClient(cleanUrl, anonKey);
+    if (!state.supabase) {
+      state.supabase = window.supabase.createClient(cleanUrl, anonKey);
+    }
+
+    const { requireAuth } = getAuthConfig();
+    if (requireAuth) {
+      const { data: sessionData } = await state.supabase.auth.getSession();
+      state.authSession = sessionData ? sessionData.session : null;
+      if (!state.authSession) {
+        state.supabaseConnected = false;
+        updateSupabaseUI('disconnected', 'Bloqueado (inicia sesión con tu contraseña)');
+        showAuthLockScreen('');
+        return false;
+      }
+      hideAuthLockScreen();
+    } else {
+      const btnLock = document.getElementById('btnLockApp');
+      if (btnLock) btnLock.style.display = 'none';
+    }
 
     // Comprobar conexión haciendo una consulta ligera a la tabla albums
     const { data, error } = await state.supabase.from('albums').select('id').limit(1);
@@ -286,14 +581,16 @@ async function initSupabase() {
     state.supabaseConnected = true;
     updateSupabaseUI('connected', 'Conectado a Supabase (Sincronización activa)');
 
-    // Habilitar Realtime para escuchar cambios automáticos
+    // Habilitar Realtime optimizado (sin eco propio y con actualización directa por fila)
     try {
-      state.supabase
+      if (state.supabaseChannel) {
+        await state.supabase.removeChannel(state.supabaseChannel);
+        state.supabaseChannel = null;
+      }
+      state.supabaseChannel = state.supabase
         .channel('public:albums_realtime')
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'albums' }, async () => {
-          if (document.visibilityState === 'visible') {
-            await syncFromSupabaseSilent();
-          }
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'albums' }, (payload) => {
+          handleRealtimeAlbumChange(payload);
         })
         .subscribe();
     } catch (_) {}
@@ -394,6 +691,7 @@ async function upsertAlbumsToSupabaseInBatches(albums, batchSize = 20) {
   }
   const rows = albums.map(albumToSupabaseRow);
   for (let i = 0; i < rows.length; i += batchSize) {
+    state.suppressRealtimeUntil = Date.now() + 6000;
     const chunk = rows.slice(i, i + batchSize);
     const { error } = await state.supabase.from('albums').upsert(chunk);
     if (error) return { error };
@@ -488,40 +786,65 @@ async function loadAlbumsData() {
   state.albums = [];
 }
 
-async function saveAlbums(showNotification = true) {
+async function saveAlbums(showNotification = true, options = {}) {
+  const { syncAlbums = null, skipSupabase = false } = options || {};
   saveAlbumsLocally();
 
   let supabaseSynced = false;
+  const tasks = [];
 
-  // 1. Sincronizar con Supabase si está disponible (en lotes seguros)
-  if (state.supabase && state.supabaseConnected && state.albums.length > 0) {
-    try {
-      const { error } = await upsertAlbumsToSupabaseInBatches(state.albums, 25);
-      if (!error) {
-        supabaseSynced = true;
-        localStorage.setItem('discoteca_supabase_synced_once', 'true');
-      } else {
-        console.warn('Error sincronizando con Supabase:', error);
-      }
-    } catch (err) {
-      console.warn('Fallo de conexión al sincronizar con Supabase:', err);
+  // 1. Sincronizar con Supabase solo los discos modificados (en paralelo con el servidor local)
+  if (!skipSupabase && state.supabase && state.supabaseConnected) {
+    const targetAlbums = Array.isArray(syncAlbums) ? syncAlbums : state.albums;
+    if (targetAlbums.length > 0) {
+      const targetIds = targetAlbums.map(a => a.id);
+      markRecentLocalWrite(targetIds, 18000);
+      tasks.push((async () => {
+        try {
+          let error = null;
+          if (targetAlbums.length <= 20) {
+            const rows = targetAlbums.map(albumToSupabaseRow);
+            const res = await state.supabase.from('albums').upsert(rows);
+            error = res.error;
+          } else {
+            const res = await upsertAlbumsToSupabaseInBatches(targetAlbums, 20);
+            error = res.error;
+          }
+          if (!error) {
+            supabaseSynced = true;
+            localStorage.setItem('discoteca_supabase_synced_once', 'true');
+          } else {
+            console.warn('Error sincronizando con Supabase:', error);
+          }
+        } catch (err) {
+          console.warn('Fallo de conexión al sincronizar con Supabase:', err);
+        } finally {
+          markRecentLocalWrite(targetIds, 6000);
+        }
+      })());
     }
   }
 
   // 2. Sincronizar con servidor local Node solo si fue detectado (o en localhost)
   if (state.serverAvailable || isLocalNodeHost()) {
-    try {
-      const res = await fetch('/api/albums', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(state.albums)
-      });
-      if (res.ok) {
-        state.serverAvailable = true;
+    tasks.push((async () => {
+      try {
+        const res = await fetch('/api/albums', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(state.albums)
+        });
+        if (res.ok) {
+          state.serverAvailable = true;
+        }
+      } catch (e) {
+        console.warn('Servidor local no disponible para sincronizar:', e);
       }
-    } catch (e) {
-      console.warn('Servidor local no disponible para sincronizar:', e);
-    }
+    })());
+  }
+
+  if (tasks.length > 0) {
+    await Promise.allSettled(tasks);
   }
 
   if (showNotification) {
@@ -534,7 +857,11 @@ async function saveAlbums(showNotification = true) {
 }
 
 function saveAlbumsLocally() {
-  localStorage.setItem('discoteca_albums', JSON.stringify(state.albums));
+  try {
+    localStorage.setItem('discoteca_albums', JSON.stringify(state.albums));
+  } catch (err) {
+    console.warn('No se pudo guardar en localStorage (posible límite de espacio):', err);
+  }
 }
 
 // ========================================================
@@ -562,11 +889,12 @@ function switchTab(tabId) {
   });
 
   if (tabId === 'artists') {
-    renderArtists();
     updateArtistsCountryFilter();
+    renderArtists();
   } else if (tabId === 'catalog') {
-    renderCatalog();
+    updateCatalogYearFilter();
     updateCountryFilterOptions();
+    renderCatalog();
   } else if (tabId === 'discographies') {
     renderDiscographies();
   } else if (tabId === 'stats') {
@@ -574,14 +902,71 @@ function switchTab(tabId) {
   }
 }
 
+function renderActiveView() {
+  if (state.activeTab === 'artists') {
+    updateArtistsCountryFilter();
+    renderArtists();
+  } else if (state.activeTab === 'catalog') {
+    updateCatalogYearFilter();
+    updateCountryFilterOptions();
+    renderCatalog();
+  } else if (state.activeTab === 'discographies') {
+    renderDiscographies();
+  } else if (state.activeTab === 'stats') {
+    renderStats();
+  }
+}
+
 function renderAllViews() {
-  updateArtistsCountryFilter();
-  renderArtists();
-  updateCatalogYearFilter();
-  updateCountryFilterOptions();
-  renderCatalog();
-  renderDiscographies();
-  renderStats();
+  renderActiveView();
+}
+
+let realtimeSyncTimer = null;
+let realtimeRenderTimer = null;
+
+function scheduleActiveViewRefresh() {
+  clearTimeout(realtimeRenderTimer);
+  realtimeRenderTimer = setTimeout(() => {
+    renderActiveView();
+  }, 150);
+}
+
+function handleRealtimeAlbumChange(payload) {
+  if (document.visibilityState !== 'visible') return;
+  if (Date.now() < state.suppressRealtimeUntil) return;
+
+  const eventType = payload && payload.eventType;
+  const changedId = (payload && payload.new && payload.new.id) || (payload && payload.old && payload.old.id);
+  if (changedId && isRecentLocalWrite(changedId)) return;
+
+  if ((eventType === 'INSERT' || eventType === 'UPDATE') && payload.new && payload.new.id) {
+    const updatedAlbum = supabaseRowToAlbum(payload.new);
+    const idx = state.albums.findIndex(a => a.id === updatedAlbum.id);
+    if (idx !== -1) {
+      state.albums[idx] = updatedAlbum;
+    } else {
+      state.albums.unshift(updatedAlbum);
+    }
+    saveAlbumsLocally();
+    syncArtistImagesFromAlbums();
+    scheduleActiveViewRefresh();
+    return;
+  }
+
+  if (eventType === 'DELETE' && payload.old && payload.old.id) {
+    const before = state.albums.length;
+    state.albums = state.albums.filter(a => a.id !== payload.old.id);
+    if (state.albums.length !== before) {
+      saveAlbumsLocally();
+      scheduleActiveViewRefresh();
+    }
+    return;
+  }
+
+  clearTimeout(realtimeSyncTimer);
+  realtimeSyncTimer = setTimeout(() => {
+    syncFromSupabaseSilent();
+  }, 1200);
 }
 
 // ========================================================
@@ -616,21 +1001,21 @@ function setupFormEvents() {
     updateCoverPreview(e.target.value);
   });
 
-  // Subida de imagen local (FileReader -> DataURL)
-  coverFileInput.addEventListener('change', (e) => {
+  // Subida de imagen local optimizada (compresión automática para subida instantánea)
+  coverFileInput.addEventListener('change', async (e) => {
     const file = e.target.files[0];
     if (file) {
-      if (file.size > 8 * 1024 * 1024) {
-        showToast('La imagen es demasiado pesada (máx 8MB)', 'error');
+      if (file.size > 12 * 1024 * 1024) {
+        showToast('La imagen es demasiado pesada (máx 12MB)', 'error');
         return;
       }
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const dataUrl = event.target.result;
+      try {
+        const dataUrl = await compressImageFile(file, 600, 0.82);
         coverUrlInput.value = dataUrl;
         updateCoverPreview(dataUrl);
-      };
-      reader.readAsDataURL(file);
+      } catch (err) {
+        showToast('No se pudo procesar la imagen seleccionada', 'error');
+      }
     }
   });
 
@@ -1037,6 +1422,9 @@ function handleFormSubmit(e) {
   const averageRating = isUnratedAlbum ? null : (ratedTracksCount > 0 ? parseFloat((totalRatingSum / ratedTracksCount).toFixed(2)) : null);
   const releaseYear = new Date(releaseDate).getFullYear() || parseInt(releaseDate.substring(0, 4)) || 0;
   const countryMeta = getCountryMeta(country);
+  const existingAlbum = state.editingId ? state.albums.find(a => a.id === state.editingId) : null;
+  const storedArtistImages = getStoredArtistImagesMap();
+  const preservedArtistImage = (existingAlbum && existingAlbum.artistImage) || storedArtistImages[artist.trim().toLowerCase()] || '';
 
   const albumData = {
     id: state.editingId || `alb-${Date.now()}`,
@@ -1051,7 +1439,8 @@ function handleFormSubmit(e) {
     coverUrl: coverUrl || '',
     tracks,
     averageRating,
-    isUnrated: isUnratedAlbum
+    isUnrated: isUnratedAlbum,
+    artistImage: preservedArtistImage
   };
 
   if (state.editingId) {
@@ -1072,9 +1461,8 @@ function handleFormSubmit(e) {
     }
   }
 
-  // Guardar y refrescar
-  saveAlbums();
-  renderAllViews();
+  // Guardar y sincronizar SOLO este disco (instantáneo) y refrescar vista activa
+  saveAlbums(true, { syncAlbums: [albumData] });
   resetAlbumForm();
 
   // Abrir la tarjeta de este grupo y volver a la pestaña principal de Grupos
@@ -1148,16 +1536,21 @@ function deleteAlbum(albumId) {
   if (confirm(`¿Estás seguro de que deseas eliminar el disco "${album.title}" de ${album.artist}?`)) {
     state.albums = state.albums.filter(a => a.id !== albumId);
 
-    // Borrar de Supabase si está conectado
+    // Borrar únicamente ese registro de Supabase sin re-subir el resto
     if (state.supabase && state.supabaseConnected) {
-      try {
-        state.supabase.from('albums').delete().eq('id', albumId).then();
-      } catch (err) {
-        console.warn('Error borrando en Supabase:', err);
-      }
+      markRecentLocalWrite([albumId], 15000);
+      (async () => {
+        try {
+          await state.supabase.from('albums').delete().eq('id', albumId);
+        } catch (err) {
+          console.warn('Error borrando en Supabase:', err);
+        } finally {
+          markRecentLocalWrite([albumId], 5000);
+        }
+      })();
     }
 
-    saveAlbums();
+    saveAlbums(false, { skipSupabase: true });
     renderAllViews();
     showToast(`Disco "${album.title}" eliminado`, 'info');
   }
@@ -1420,17 +1813,22 @@ function setupArtistsEvents() {
   }
 
   if (imgFileInput && imgPreview) {
-    imgFileInput.addEventListener('change', (e) => {
+    imgFileInput.addEventListener('change', async (e) => {
       const file = e.target.files[0];
       if (file) {
-        const reader = new FileReader();
-        reader.onload = (event) => {
-          currentEditingArtistImage = event.target.result;
-          imgPreview.src = event.target.result;
+        if (file.size > 12 * 1024 * 1024) {
+          showToast('La imagen es demasiado pesada (máx 12MB)', 'error');
+          return;
+        }
+        try {
+          const dataUrl = await compressImageFile(file, 500, 0.82);
+          currentEditingArtistImage = dataUrl;
+          imgPreview.src = dataUrl;
           if (imgUrlInput) imgUrlInput.value = '';
           if (btnRemoveImg) btnRemoveImg.style.display = 'inline-flex';
-        };
-        reader.readAsDataURL(file);
+        } catch (_) {
+          showToast('No se pudo procesar la imagen del grupo', 'error');
+        }
       }
     });
   }
@@ -1570,7 +1968,8 @@ function saveArtistImage(artistName, imageUrl) {
   const norm = (artistName || '').trim().toLowerCase();
   if (!norm) return;
 
-  // 1. Asignar imagen a todos los discos de este grupo en state.albums
+  // 1. Asignar imagen solo a los discos de este grupo en state.albums
+  const affectedIds = [];
   state.albums.forEach(album => {
     if ((album.artist || '').trim().toLowerCase() === norm) {
       if (imageUrl) {
@@ -1578,6 +1977,7 @@ function saveArtistImage(artistName, imageUrl) {
       } else {
         delete album.artistImage;
       }
+      affectedIds.push(album.id);
     }
   });
 
@@ -1592,18 +1992,28 @@ function saveArtistImage(artistName, imageUrl) {
     localStorage.setItem('discoteca_artist_images', JSON.stringify(stored));
   } catch (_) {}
 
-  // 3. Sincronizar foto de artista con Supabase si está conectado
-  if (state.supabase && state.supabaseConnected) {
-    try {
-      state.supabase.from('albums').update({
-        artist_image: imageUrl || '',
-        updated_at: new Date().toISOString()
-      }).eq('artist', artistName).then();
-    } catch (_) {}
+  // 3. Actualizar SOLO el campo artist_image en Supabase por IDs exactos (1 petición ligera)
+  if (state.supabase && state.supabaseConnected && affectedIds.length > 0) {
+    markRecentLocalWrite(affectedIds, 18000);
+    (async () => {
+      try {
+        await state.supabase
+          .from('albums')
+          .update({
+            artist_image: imageUrl || '',
+            updated_at: new Date().toISOString()
+          })
+          .in('id', affectedIds);
+      } catch (err) {
+        console.warn('Error actualizando foto de grupo en Supabase:', err);
+      } finally {
+        markRecentLocalWrite(affectedIds, 6000);
+      }
+    })();
   }
 
-  // 4. Persistir albums (servidor / localStorage)
-  saveAlbums();
+  // 4. Persistir en local (y servidor local si aplica) sin re-subir filas completas a Supabase
+  saveAlbums(false, { skipSupabase: true });
   renderArtists();
 }
 
@@ -1733,8 +2143,10 @@ function renderArtists() {
     return;
   }
 
+  state.groupsBySafeKey = {};
   container.innerHTML = filtered.map(group => {
     const safeKey = getSafeArtistKey(group.name);
+    state.groupsBySafeKey[safeKey] = group;
     const isOpen = state.openArtistGroups.has(safeKey);
     const meta = getCountryMeta(group.country);
 
@@ -1800,48 +2212,52 @@ function renderArtists() {
           </div>
         </div>
 
-        <!-- CONTENIDO DESPLEGABLE CON TODOS LOS ÁLBUMES -->
+        <!-- CONTENIDO DESPLEGABLE (carga perezosa para renderizado instantáneo) -->
         <div class="group-dropdown-content">
           <div class="group-albums-list">
-            ${group.albums.map(alb => {
-              const isUnr = Boolean(alb.isUnrated || alb.averageRating === null || isNaN(alb.averageRating));
-              const albScoreClass = isUnr ? 'unrated' : getScoreColorClass(alb.averageRating);
-              const albScoreDisplay = isUnr ? 'S/V' : alb.averageRating.toFixed(2);
-              const albScoreTitle = isUnr ? 'Disco sin valorar' : `Nota media: ${alb.averageRating.toFixed(2)}`;
-              const computableTracks = getComputableCount(alb);
-
-              return `
-                <div class="group-album-row" onclick="viewAlbumDetail('${alb.id}')">
-                  <div class="group-album-cover" title="Ver detalle del disco">
-                    <img src="${getCoverUrl(alb.coverUrl)}" alt="${escapeHtml(alb.title)}" loading="lazy" onerror="handleCoverError(this)" />
-                  </div>
-                  <div class="group-album-info">
-                    <div class="group-album-title" title="${escapeHtml(alb.title)}">${escapeHtml(alb.title)}</div>
-                    <div class="group-album-meta">
-                      ${alb.releaseYear ? `<span>📅 Año: <strong>${alb.releaseYear}</strong></span>` : ''}
-                      <span>🎵 ${computableTracks} ${computableTracks === 1 ? 'canción' : 'canciones'}</span>
-                      ${alb.reviewDate ? `<span>📝 Valoración: ${alb.reviewDate}</span>` : '<span>📝 Sin fecha</span>'}
-                    </div>
-                  </div>
-                  <div class="group-album-score-col">
-                    <div class="compact-score-badge ${albScoreClass}" title="${albScoreTitle}">
-                      ${albScoreDisplay}
-                    </div>
-                  </div>
-                  <div class="group-album-actions" onclick="event.stopPropagation()">
-                    <button class="btn btn-outline btn-sm" onclick="event.stopPropagation(); viewAlbumDetail('${alb.id}')" title="Ver detalle de canciones y notas">
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/></svg>
-                      <span>Ver Notas</span>
-                    </button>
-                    <button class="btn btn-outline btn-sm" onclick="event.stopPropagation(); editAlbum('${alb.id}')" title="Editar valoración">
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-                      <span>Editar</span>
-                    </button>
-                  </div>
-                </div>
-              `;
-            }).join('')}
+            ${isOpen ? renderGroupAlbumsListHtml(group.albums) : ''}
           </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function renderGroupAlbumsListHtml(albums) {
+  return albums.map(alb => {
+    const isUnr = Boolean(alb.isUnrated || alb.averageRating === null || isNaN(alb.averageRating));
+    const albScoreClass = isUnr ? 'unrated' : getScoreColorClass(alb.averageRating);
+    const albScoreDisplay = isUnr ? 'S/V' : alb.averageRating.toFixed(2);
+    const albScoreTitle = isUnr ? 'Disco sin valorar' : `Nota media: ${alb.averageRating.toFixed(2)}`;
+    const computableTracks = getComputableCount(alb);
+
+    return `
+      <div class="group-album-row" onclick="viewAlbumDetail('${alb.id}')">
+        <div class="group-album-cover" title="Ver detalle del disco">
+          <img src="${getCoverUrl(alb.coverUrl)}" alt="${escapeHtml(alb.title)}" loading="lazy" onerror="handleCoverError(this)" />
+        </div>
+        <div class="group-album-info">
+          <div class="group-album-title" title="${escapeHtml(alb.title)}">${escapeHtml(alb.title)}</div>
+          <div class="group-album-meta">
+            ${alb.releaseYear ? `<span>📅 Año: <strong>${alb.releaseYear}</strong></span>` : ''}
+            <span>🎵 ${computableTracks} ${computableTracks === 1 ? 'canción' : 'canciones'}</span>
+            ${alb.reviewDate ? `<span>📝 Valoración: ${alb.reviewDate}</span>` : '<span>📝 Sin fecha</span>'}
+          </div>
+        </div>
+        <div class="group-album-score-col">
+          <div class="compact-score-badge ${albScoreClass}" title="${albScoreTitle}">
+            ${albScoreDisplay}
+          </div>
+        </div>
+        <div class="group-album-actions" onclick="event.stopPropagation()">
+          <button class="btn btn-outline btn-sm" onclick="event.stopPropagation(); viewAlbumDetail('${alb.id}')" title="Ver detalle de canciones y notas">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/></svg>
+            <span>Ver Notas</span>
+          </button>
+          <button class="btn btn-outline btn-sm" onclick="event.stopPropagation(); editAlbum('${alb.id}')" title="Editar valoración">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+            <span>Editar</span>
+          </button>
         </div>
       </div>
     `;
@@ -1855,6 +2271,11 @@ function toggleArtistGroup(safeKey) {
   const isOpen = card.classList.toggle('is-open');
   if (isOpen) {
     state.openArtistGroups.add(safeKey);
+    const listEl = card.querySelector('.group-albums-list');
+    const group = state.groupsBySafeKey[safeKey];
+    if (listEl && !listEl.children.length && group) {
+      listEl.innerHTML = renderGroupAlbumsListHtml(group.albums);
+    }
   } else {
     state.openArtistGroups.delete(safeKey);
   }
@@ -2803,6 +3224,7 @@ function handleJsonFileImport(file) {
           const existingKeys = new Set(state.albums.map(a => `${(a.artist||'').toLowerCase()}___${(a.title||'').toLowerCase()}`));
           const existingIds = new Set(state.albums.map(a => a.id));
           let added = 0;
+          const addedAlbums = [];
 
           list.forEach(alb => {
             const key = `${(alb.artist||'').toLowerCase()}___${(alb.title||'').toLowerCase()}`;
@@ -2811,13 +3233,14 @@ function handleJsonFileImport(file) {
                 alb.id = `alb-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
               }
               state.albums.push(alb);
+              addedAlbums.push(alb);
               existingKeys.add(key);
               existingIds.add(alb.id);
               added++;
             }
           });
 
-          await saveAlbums(false);
+          await saveAlbums(false, { syncAlbums: addedAlbums });
           renderAllViews();
           showToast(`¡Importación completada! Se sumaron ${added} discos nuevos conservando los que ya tenías.`, 'success');
           return;
@@ -2901,12 +3324,24 @@ function openSupabaseModal() {
   const modal = document.getElementById('supabaseModal');
   const urlInput = document.getElementById('supabaseUrlInput');
   const keyInput = document.getElementById('supabaseKeyInput');
+  const reqAuthCheck = document.getElementById('supabaseRequireAuthCheckbox');
+  const authEmailWrap = document.getElementById('supabaseAuthEmailWrap');
+  const authEmailInput = document.getElementById('supabaseAuthEmailInput');
   const btnDisconnect = document.getElementById('btnDisconnectSupabase');
 
   const { url, anonKey } = getSupabaseCredentials();
+  const { requireAuth, authEmail } = getAuthConfig();
 
   if (urlInput) urlInput.value = url;
   if (keyInput) keyInput.value = anonKey;
+  if (reqAuthCheck) {
+    reqAuthCheck.checked = requireAuth;
+    reqAuthCheck.onchange = () => {
+      if (authEmailWrap) authEmailWrap.style.display = reqAuthCheck.checked ? 'block' : 'none';
+    };
+  }
+  if (authEmailWrap) authEmailWrap.style.display = requireAuth ? 'block' : 'none';
+  if (authEmailInput) authEmailInput.value = authEmail;
 
   if (btnDisconnect) {
     btnDisconnect.style.display = (url || anonKey) ? 'inline-flex' : 'none';
@@ -2931,10 +3366,14 @@ function closeSupabaseModal() {
 async function saveSupabaseConfigFromModal() {
   const urlInput = document.getElementById('supabaseUrlInput');
   const keyInput = document.getElementById('supabaseKeyInput');
+  const reqAuthCheck = document.getElementById('supabaseRequireAuthCheckbox');
+  const authEmailInput = document.getElementById('supabaseAuthEmailInput');
 
   const rawUrl = urlInput ? urlInput.value.trim() : '';
   const url = normalizeSupabaseUrl(rawUrl);
   const key = (keyInput ? keyInput.value.trim() : '');
+  const requireAuth = reqAuthCheck ? reqAuthCheck.checked : false;
+  const authEmail = authEmailInput ? authEmailInput.value.trim() : '';
 
   if (urlInput && url && url !== rawUrl) {
     urlInput.value = url;
@@ -2947,11 +3386,23 @@ async function saveSupabaseConfigFromModal() {
 
   localStorage.setItem('discoteca_supabase_url', url);
   localStorage.setItem('discoteca_supabase_anon_key', key);
+  localStorage.setItem('discoteca_require_auth', requireAuth ? 'true' : 'false');
+  if (authEmail) {
+    localStorage.setItem('discoteca_auth_email', authEmail);
+  }
+  state.supabase = null; // Recrear cliente con las nuevas credenciales
 
   updateSupabaseUI('disconnected', 'Probando conexión con Supabase...');
   showToast('Conectando a Supabase...', 'info');
 
   const success = await initSupabase();
+
+  if (requireAuth && !state.authSession) {
+    closeSupabaseModal();
+    showAuthLockScreen('');
+    showToast('Introduce tu correo y contraseña de Supabase para desbloquear', 'info');
+    return;
+  }
 
   if (success) {
     showToast('¡Conectado exitosamente con Supabase!', 'success');
@@ -2993,20 +3444,30 @@ async function saveSupabaseConfigFromModal() {
 
 function disconnectSupabase() {
   if (confirm('¿Deseas desconectar Supabase de esta aplicación? Tus discos locales se conservarán intactos.')) {
+    if (state.supabase) {
+      try { state.supabase.auth.signOut(); } catch (_) {}
+    }
     localStorage.removeItem('discoteca_supabase_url');
     localStorage.removeItem('discoteca_supabase_anon_key');
     localStorage.removeItem('discoteca_supabase_synced_once');
+    localStorage.removeItem('discoteca_require_auth');
     if (window.SUPABASE_CONFIG) {
       window.SUPABASE_CONFIG.url = '';
       window.SUPABASE_CONFIG.anonKey = '';
+      window.SUPABASE_CONFIG.requireAuth = false;
     }
     state.supabase = null;
     state.supabaseConnected = false;
+    state.authSession = null;
     updateSupabaseUI('disconnected', 'No conectado a Supabase');
     const urlInput = document.getElementById('supabaseUrlInput');
     const keyInput = document.getElementById('supabaseKeyInput');
+    const reqAuthCheck = document.getElementById('supabaseRequireAuthCheckbox');
+    const btnLock = document.getElementById('btnLockApp');
     if (urlInput) urlInput.value = '';
     if (keyInput) keyInput.value = '';
+    if (reqAuthCheck) reqAuthCheck.checked = false;
+    if (btnLock) btnLock.style.display = 'none';
     showToast('Supabase desconectado. Modo local activo.', 'info');
   }
 }
@@ -3079,6 +3540,8 @@ async function downloadAllAlbumsFromSupabase() {
 
 async function syncFromSupabaseSilent() {
   if (!state.supabase || !state.supabaseConnected) return;
+  if (state.isSyncingFromSupabase || Date.now() < state.suppressRealtimeUntil) return;
+  state.isSyncingFromSupabase = true;
   try {
     const { data, error } = await fetchAllAlbumsFromSupabase();
     if (!error && Array.isArray(data) && data.length > 0) {
@@ -3088,7 +3551,9 @@ async function syncFromSupabaseSilent() {
       syncArtistImagesFromAlbums();
       renderAllViews();
     }
-  } catch (_) {}
+  } catch (_) {} finally {
+    state.isSyncingFromSupabase = false;
+  }
 }
 
 // // Exponer funciones globales en window para llamadas inline HTML
@@ -3126,4 +3591,5 @@ window.saveSupabaseConfigFromModal = saveSupabaseConfigFromModal;
 window.disconnectSupabase = disconnectSupabase;
 window.uploadAllAlbumsToSupabase = uploadAllAlbumsToSupabase;
 window.downloadAllAlbumsFromSupabase = downloadAllAlbumsFromSupabase;
+window.lockAppAndSignOut = lockAppAndSignOut;
 

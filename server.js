@@ -29,6 +29,7 @@ const BLOCKED_FILES = new Set([
   'server.js',
   'upload_to_supabase.js',
   'supabase_schema.sql',
+  'supabase_security_lock.sql',
   'package.json',
   'vercel.json',
   'netlify.toml',
