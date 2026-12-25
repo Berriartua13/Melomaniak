@@ -9,8 +9,8 @@
 // pulsando en el botón "Supabase" de la barra superior.
 
 window.SUPABASE_CONFIG = {
-  url: '',          // Ejemplo: 'https://ipwghcxkawcacvwnnfgu.supabase.co'
-  anonKey: '',      // Tu Publishable Key o Anon Public Key
-  authEmail: '',    // Tu email de usuario en Supabase (si lo pones, al entrar solo te pedirá la contraseña)
-  requireAuth: false // Cambia a true tras crear tu usuario en Supabase y ejecutar supabase_security_lock.sql
+  url: 'https://ipwghcxkawcacvwnnfgu.supabase.co',
+  anonKey: 'sb_publishable_XHk9NAcHiWasfpVJuY3v4g_wOFopoGW',
+  authEmail: 'berriartua@gmail.com',
+  requireAuth: true
 };
