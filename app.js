@@ -1,5 +1,5 @@
 // ========================================================
-// DISCOTECA - APLICACIÓN DE VALORACIÓN DE DISCOS
+// MELOMANIAK - APLICACIÓN DE VALORACIÓN DE DISCOS
 // ========================================================
 
 const COUNTRIES = [
@@ -320,7 +320,7 @@ async function handleAuthLoginSubmit(e) {
   } finally {
     if (submitBtn) {
       submitBtn.disabled = false;
-      submitBtn.textContent = '🔓 Entrar a Discoteca';
+      submitBtn.textContent = '🔓 Entrar a Melomaniak';
     }
   }
 }

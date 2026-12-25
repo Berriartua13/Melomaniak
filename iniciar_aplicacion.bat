@@ -1,8 +1,8 @@
 @echo off
 chcp 65001 > nul
-title Discoteca - Mis Valoraciones de Discos
+title Melomaniak - Mis Valoraciones de Discos
 echo ========================================================
-echo        DISCOTECA - VALORACION DE DISCOS MUSICALES
+echo        MELOMANIAK - VALORACION DE DISCOS MUSICALES
 echo ========================================================
 echo.
 

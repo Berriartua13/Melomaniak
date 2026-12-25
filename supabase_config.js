@@ -1,5 +1,5 @@
 // ========================================================
-// CONFIGURACIÓN DE SUPABASE PARA DISCOTECA
+// CONFIGURACIÓN DE SUPABASE PARA MELOMANIAK
 // ========================================================
 // Pega aquí los datos de tu proyecto de Supabase para conectarte
 // automáticamente desde cualquier dispositivo.

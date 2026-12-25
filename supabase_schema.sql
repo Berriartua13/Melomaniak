@@ -1,5 +1,5 @@
 -- ========================================================
--- ESQUEMA DE BASE DE DATOS PARA DISCOTECA EN SUPABASE
+-- ESQUEMA DE BASE DE DATOS PARA MELOMANIAK EN SUPABASE
 -- ========================================================
 -- Instrucciones:
 -- 1. Entra a tu proyecto en https://supabase.com

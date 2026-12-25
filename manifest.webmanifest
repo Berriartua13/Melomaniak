@@ -1,18 +1,24 @@
 {
-  "name": "Discoteca - Valoraciones de Discos",
-  "short_name": "Discoteca",
+  "name": "Melomaniak - Valoraciones de Discos",
+  "short_name": "Melomaniak",
   "description": "Aplicación web para registrar, valorar y analizar tu colección musical con sincronización en la nube.",
-  "start_url": "./index.html",
+  "start_url": "./",
   "display": "standalone",
   "background_color": "#0d1117",
   "theme_color": "#0d1117",
   "lang": "es",
   "icons": [
     {
-      "src": "./icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "./assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
       "purpose": "any maskable"
+    },
+    {
+      "src": "./assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
     }
   ]
 }

@@ -1,5 +1,5 @@
 {
-  "name": "discoteca-valoraciones",
+  "name": "melomaniak",
   "version": "1.0.0",
   "description": "Aplicación web responsiva para registrar, valorar y analizar colecciones de discos musicales con sincronización en Supabase.",
   "main": "server.js",

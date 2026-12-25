@@ -117,7 +117,7 @@ const server = http.createServer((req, res) => {
 
   // API: GET /api/health
   if (pathname === '/api/health' && req.method === 'GET') {
-    return sendJson(res, 200, { status: 'ok', service: 'discoteca', timestamp: new Date().toISOString() });
+    return sendJson(res, 200, { status: 'ok', service: 'melomaniak', timestamp: new Date().toISOString() });
   }
 
   // Servir archivos estáticos
@@ -155,7 +155,7 @@ const server = http.createServer((req, res) => {
 
 server.listen(PORT, () => {
   console.log(`=======================================================`);
-  console.log(`🎵 DISCOTECA - Servidor de Valoraciones Musicales 🎵`);
+  console.log(`🎵 MELOMANIAK - Servidor de Valoraciones Musicales 🎵`);
   console.log(`Aplicación disponible en: http://localhost:${PORT}`);
   console.log(`Presiona Ctrl + C para detener el servidor.`);
   console.log(`=======================================================`);

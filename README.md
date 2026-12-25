@@ -1,4 +1,4 @@
-# 🎵 Discoteca - Aplicación de Valoraciones de Discos
+# 🎵 Melomaniak - Aplicación de Valoraciones de Discos
 
 Una aplicación web moderna, rápida y elegante para registrar, valorar y analizar tu colección musical.
 

@@ -3,18 +3,21 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="description" content="Discoteca: aplicación web para registrar, valorar canciones y analizar tu colección musical por grupos, discografías y países.">
+  <meta name="description" content="Melomaniak: aplicación web para registrar, valorar canciones y analizar tu colección musical por grupos, discografías y países.">
   <meta name="theme-color" content="#0d1117">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Discoteca">
-  <meta property="og:title" content="Discoteca - Mis Valoraciones de Discos">
+  <meta name="apple-mobile-web-app-title" content="Melomaniak">
+  <meta property="og:title" content="Melomaniak - Mis Valoraciones de Discos">
   <meta property="og:description" content="Registra tus álbumes, calcula medias automáticas por canciones y sincroniza tu colección en la nube con Supabase.">
   <meta property="og:type" content="website">
-  <title>Discoteca - Mis Valoraciones de Discos</title>
+  <meta property="og:image" content="assets/logo-banner-dark.jpg">
+  <title>Melomaniak - Mis Valoraciones de Discos</title>
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" type="image/svg+xml" href="icon.svg">
-  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="icon" type="image/png" sizes="64x64" href="assets/favicon-64.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16.png">
+  <link rel="apple-touch-icon" sizes="192x192" href="assets/icon-192.png">
   <link rel="stylesheet" href="styles.css">
   <!-- Supabase CDN y configuración -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -36,8 +39,8 @@
   <div id="authLockOverlay" class="auth-lock-overlay" role="dialog" aria-modal="true" aria-labelledby="authLockTitle">
     <div class="auth-lock-card">
       <div class="auth-lock-brand">
-        <div class="vinyl-logo" style="width: 56px; height: 56px;"></div>
-        <h2 id="authLockTitle">Discoteca · Acceso Privado</h2>
+        <img src="assets/logo-icon-dark.jpg" alt="Melomaniak" class="auth-lock-logo" />
+        <h2 id="authLockTitle">Melomaniak · Acceso Privado</h2>
         <p>Introduce tu contraseña para abrir y editar tu colección musical.</p>
       </div>
 
@@ -65,7 +68,7 @@
         <div id="authErrorMsg" class="auth-error-msg" style="display: none;"></div>
 
         <button type="submit" id="btnAuthLoginSubmit" class="btn btn-primary" style="width: 100%; justify-content: center; padding: 0.75rem;">
-          🔓 Entrar a Discoteca
+          🔓 Entrar a Melomaniak
         </button>
       </form>
     </div>
@@ -74,12 +77,10 @@
   <!-- CABECERA PRINCIPAL -->
   <header class="app-header">
     <div class="header-inner">
-      <div class="brand-container">
-        <div class="vinyl-logo" title="Discoteca"></div>
-        <div class="brand-title">
-          <h1>Discoteca</h1>
-          <p>Mis Valoraciones de Discos & Estadísticas</p>
-        </div>
+      <div class="brand-container" onclick="switchTab('artists')" role="button" tabindex="0" title="Melomaniak - Inicio">
+        <img src="assets/logo-banner.png" alt="Melomaniak" class="brand-banner-logo" />
+        <h1 class="sr-only">Melomaniak</h1>
+        <p class="brand-subtitle">Valoraciones de Discos &amp; Estadísticas</p>
       </div>
 
       <!-- PESTAÑAS DE NAVEGACIÓN -->
@@ -709,7 +710,7 @@
 
   <!-- PIE DE PÁGINA -->
   <footer class="app-footer">
-    <p>Discoteca &copy; Aplicación de Valoraciones Musicales · Guarda tus discos, calcula medias automáticas y analiza tus estadísticas por país.</p>
+    <p>Melomaniak &copy; Aplicación de Valoraciones Musicales · Guarda tus discos, calcula medias automáticas y analiza tus estadísticas por país.</p>
   </footer>
 
   <script src="app.js"></script>
